@@ -1,0 +1,11 @@
+<resources>
+    <string name="disclosure">用于识别屏幕上的 6×6 棋盘并模拟相邻滑动。仅在你点击提示、单步或自动后截屏，检查窗口切换以便停止。截图只在本机内存处理，不保存、不联网。随时可关闭服务。</string>
+    <style name="MainTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F2F6FB</item>
+        <item name="android:colorAccent">#1055C0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#F2F6FB</item>
+        <item name="android:navigationBarColor">#F2F6FB</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

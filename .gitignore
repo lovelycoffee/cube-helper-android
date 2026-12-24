@@ -1,0 +1,22 @@
+# Signing credentials and machine-local configuration
+*.p12
+*.jks
+*.keystore
+*.pem
+*.key
+keypass
+.env
+.env.*
+local.properties
+keystore.properties
+# Build output
+*.apk
+*.idsig
+*.dex
+*.class
+/output/
+/sdk/
+/test-classes/
+/build/
+__pycache__/
+.idea/

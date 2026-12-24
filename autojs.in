@@ -1,0 +1,73 @@
+// 方格助手 • AutoJs6 独立脚本（UTF-8），无需 root。
+// 首次请选“只提示”。整屏截图仅在内存中用于识别。请先在 AutoJs6 设置中开启音量上键停止。
+// 从左上角算第 1 行、第 1 列。启动后切换到游戏，保持全屏且不要旋转。
+// 由 build_js.py 从 Board.java 与 autojs.in 生成。
+(function () {
+"use strict";
+// CORE
+
+function describe(m) {
+    return "第 " + (Math.floor(m[0]/6)+1) + " 行第 " + (m[0]%6+1) + " 列，" +
+        (m[1]-m[0]===1?"向右":"向下") + "滑一格，首轮可消 " + m[2] + " 个";
+}
+
+function snapshot() {
+    var shot=captureScreen();
+    if (!shot) throw new Error("无法截屏");
+    var w=shot.getWidth(), h=shot.getHeight();
+    var dm=new android.util.DisplayMetrics();
+    context.getSystemService(android.content.Context.WINDOW_SERVICE).getDefaultDisplay().getRealMetrics(dm);
+    if (dm.widthPixels!==w || dm.heightPixels!==h) {
+        throw new Error("截图尺寸与触控区域不一致。请使用全屏并选择共享整个屏幕。");
+    }
+    var bmp=shot.getBitmap();
+    var pixels=java.lang.reflect.Array.newInstance(java.lang.Integer.TYPE,w*h);
+    bmp.getPixels(pixels,0,w,0,0,w,h);
+    var result=locate({get:function(x,y) {return pixels[y*w+x];}},w,h);
+    pixels=null;
+    return result;
+}
+
+function play() {
+    var choice=dialogs.select("方格助手 · 启动后有 8 秒切回游戏",["只提示（首次推荐）","滑动 1 次","自动，最多 "+autoLimit()+" 次"]);
+    if (choice<0 || choice==null) return;
+    var limit=[0,1,autoLimit()][choice];
+    if (limit>0) auto.waitFor();
+    if (!requestScreenCapture()) {toastLog("未获截屏授权");return;}
+    toastLog("请在 8 秒内切到游戏，保持完整棋盘可见");
+    sleep(8000);
+    var pkg=limit>0?currentPackage():"";
+    if (limit>0 && !pkg) {toastLog("无法确认前台应用，请检查无障碍服务");return;}
+    var before=null;
+    for (var n=0; n<Math.max(1,limit); n++) {
+        var last=null, stable=null;
+        for (var t=0;t<7;t++) {
+            if (!device.isScreenOn() || (limit>0 && pkg!==currentPackage())) {
+                toastLog("屏幕或应用已切换，已停止");return;
+            }
+            var b=snapshot();
+            if (settled(b) && same(last,b)) {stable=b;break;}
+            last=settled(b)?b:null;
+            sleep(400);
+        }
+        if (!stable) {toastLog("未识别到完整静止的 6×6 棋盘，已停止");return;}
+        if (same(before,stable)) {toastLog("棋盘未变化，已停止");return;}
+        var m=best(stable);
+        if (!m) {toastLog("当前无可用三连");return;}
+        if (!limit) {toastLog(describe(m));return;}
+        if (pkg!==currentPackage() || !device.isScreenOn()) {toastLog("已停止");return;}
+        log((n+1)+". "+describe(m));
+        if (!swipe(coord(stable,m[0],0),coord(stable,m[0],1),coord(stable,m[1],0),coord(stable,m[1],1),185)) {
+            toastLog("无法滑动，已停止");return;
+        }
+        before=stable;
+        sleep(950);
+    }
+    toastLog("已滑动 "+limit+" 次");
+}
+if (typeof android === "undefined" && typeof module !== "undefined") {
+    module.exports={locate:locate,best:best,mark:mark,coord:coord,describe:describe,same:same};
+} else {
+    try {play();} catch (err) {toastLog("已停止："+String(err));}
+}
+})();
