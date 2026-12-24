@@ -6,7 +6,7 @@
 "use strict";
 // 位置用千分之一像素记作整数，避免小数累积与跨平台取整差异。
 function round(x) { return Math.floor(x + .5); }
-// 两个版本共用的单次自动滑动上限。
+// 长按自动时使用的步数上限。
 function autoLimit() { return 5000; }
 function blue(rgb) {
     var r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
@@ -118,6 +118,24 @@ function locate(img, w, h) {
     }
     return null;
 }
+// 只复用上一帧的坐标。每次仍要重新验证蓝色间隔和全部 36 格。
+function locateNear(img, w, h, hint) {
+    if (hint != null) {
+        var xs = [hint[36],hint[38]];
+        var ys = [hint[37],hint[39]];
+        var fresh = read(img,w,h,xs,ys);
+        if (fresh != null) return fresh;
+    }
+    return locate(img,w,h);
+}
+function retryDelay(misses) {
+    return misses < 5 ? 520 : (misses < 10 ? 1100 : 2500);
+}
+function sameTiles(a, b) {
+    if (a == null || b == null) return false;
+    for (var i = 0; i < 36; i++) if (a[i] != b[i]) return false;
+    return true;
+}
 function same(a, b) {
     if (a == null || b == null) return false;
     for (var i = 0; i < 40; i++) {
@@ -186,10 +204,12 @@ function best(board) {
 }
 
 function describe(m) {
+    var delta=m[1]-m[0];
     return "第 " + (Math.floor(m[0]/6)+1) + " 行第 " + (m[0]%6+1) + " 列，" +
-        (m[1]-m[0]===1?"向右":"向下") + "滑一格，首轮可消 " + m[2] + " 个";
+        (delta===1?"向右":delta===-1?"向左":delta===6?"向下":"向上") + "滑一格，首轮可消 " + m[2] + " 个";
 }
 
+var geometry=null;
 function snapshot() {
     var shot=captureScreen();
     if (!shot) throw new Error("无法截屏");
@@ -202,47 +222,73 @@ function snapshot() {
     var bmp=shot.getBitmap();
     var pixels=java.lang.reflect.Array.newInstance(java.lang.Integer.TYPE,w*h);
     bmp.getPixels(pixels,0,w,0,0,w,h);
-    var result=locate({get:function(x,y) {return pixels[y*w+x];}},w,h);
+    var result=locateNear({get:function(x,y) {return pixels[y*w+x];}},w,h,geometry);
+    if (result) geometry=result;
     pixels=null;
     return result;
 }
 
 function play() {
-    var choice=dialogs.select("方格助手 · 启动后有 8 秒切回游戏",["只提示（首次推荐）","滑动 1 次","自动，最多 "+autoLimit()+" 次"]);
+    var choice=dialogs.select("方格助手 · 启动后有 8 秒切回游戏",["只提示（首次推荐）","滑动 1 次","持续自动，直到手动停止","自动，最多 "+autoLimit()+" 次"]);
     if (choice<0 || choice==null) return;
-    var limit=[0,1,autoLimit()][choice];
-    if (limit>0) auto.waitFor();
+    var limit=[0,1,-1,autoLimit()][choice];
+    var autoMode=limit<0 || limit>1;
+    if (limit!==0) auto.waitFor();
     if (!requestScreenCapture()) {toastLog("未获截屏授权");return;}
     toastLog("请在 8 秒内切到游戏，保持完整棋盘可见");
     sleep(8000);
-    var pkg=limit>0?currentPackage():"";
-    if (limit>0 && !pkg) {toastLog("无法确认前台应用，请检查无障碍服务");return;}
-    var before=null;
-    for (var n=0; n<Math.max(1,limit); n++) {
-        var last=null, stable=null;
-        for (var t=0;t<7;t++) {
-            if (!device.isScreenOn() || (limit>0 && pkg!==currentPackage())) {
-                toastLog("屏幕或应用已切换，已停止");return;
-            }
-            var b=snapshot();
-            if (settled(b) && same(last,b)) {stable=b;break;}
-            last=settled(b)?b:null;
-            sleep(400);
+    var pkg=limit!==0?currentPackage():"";
+    if (limit!==0 && !pkg) {toastLog("无法确认前台应用，请检查无障碍服务");return;}
+    var before=null, last=null, lastSwipe=0, retried=false, misses=0, n=0;
+    function foreground() {
+        return device.isScreenOn() && (limit===0 || pkg===currentPackage());
+    }
+    function waitBoard(reason) {
+        last=null;
+        misses++;
+        if (misses===1 || misses===5 || misses===10) log(reason);
+        sleep(retryDelay(misses));
+    }
+    while (limit<0 || n<Math.max(1,limit)) {
+        if (!foreground()) {
+            if (!autoMode) {toastLog("屏幕或应用已切换，已停止");return;}
+            geometry=null;
+            waitBoard("暂停，等待游戏回到前台");continue;
         }
-        if (!stable) {toastLog("未识别到完整静止的 6×6 棋盘，已停止");return;}
-        if (same(before,stable)) {toastLog("棋盘未变化，已停止");return;}
-        var m=best(stable);
-        if (!m) {toastLog("当前无可用三连");return;}
+        if (!autoMode && misses>=7) {toastLog("未识别到完整静止的棋盘，请稍后重试");return;}
+        var b=snapshot();
+        if (!settled(b)) {waitBoard("等待棋盘稳定");continue;}
+        if (!same(last,b)) {last=b;if(!autoMode) misses++;sleep(520);continue;}
+        var repeat=sameTiles(before,b);
+        if (repeat && (retried || android.os.SystemClock.elapsedRealtime()-lastSwipe<4000)) {
+            waitBoard("等待棋盘变化");continue;
+        }
+        var m=best(b);
+        if (!m) {
+            if (!autoMode) {toastLog("当前无可用三连");return;}
+            waitBoard("等待棋盘重排");continue;
+        }
         if (!limit) {toastLog(describe(m));return;}
-        if (pkg!==currentPackage() || !device.isScreenOn()) {toastLog("已停止");return;}
-        log((n+1)+". "+describe(m));
-        if (!swipe(coord(stable,m[0],0),coord(stable,m[0],1),coord(stable,m[1],0),coord(stable,m[1],1),185)) {
-            toastLog("无法滑动，已停止");return;
+        if (!foreground()) {
+            if (!autoMode) {toastLog("已停止");return;}
+            geometry=null;
+            waitBoard("等待返回游戏");continue;
         }
-        before=stable;
+        if (repeat) {var from=m[0];m[0]=m[1];m[1]=from;}
+        if (!swipe(coord(b,m[0],0),coord(b,m[0],1),coord(b,m[1],0),coord(b,m[1],1),185)) {
+            if (!autoMode) {toastLog("无法滑动，已停止");return;}
+            waitBoard("等待手势可用");continue;
+        }
+        n++;
+        log(n+". "+describe(m));
+        lastSwipe=android.os.SystemClock.elapsedRealtime();
+        retried=repeat;
+        before=b;
+        last=null;
+        misses=0;
         sleep(950);
     }
-    toastLog("已滑动 "+limit+" 次");
+    toastLog("已滑动 "+n+" 次");
 }
 if (typeof android === "undefined" && typeof module !== "undefined") {
     module.exports={locate:locate,best:best,mark:mark,coord:coord,describe:describe,same:same};

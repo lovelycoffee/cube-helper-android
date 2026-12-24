@@ -44,7 +44,69 @@ public class Check {
             for(style=1;style<=2;style++) check(Board.locate(this,w,h)==null);
         }
     }
+    static void recovery() {
+        int[] a=Board.locate(new Fixture(854,1280,76,237,190),854,1280);
+        int[] original=input;
+        // 手工录入第二张截图，先按原位置采样，再模拟棋盘移位。
+        input="422331434312314141211414124124414422".chars().map(c->c-'0').toArray();
+        Fixture f=new Fixture(854,1280,76,237,190);
+        int[] b=Board.locateNear(f,854,1280,a);
+        check(Arrays.equals(input,Arrays.copyOf(b,36)));
+        check(Arrays.equals(Board.best(b),new int[]{15,21,7,10}));
+        f.style=1;
+        check(Board.locateNear(f,854,1280,a)==null);
+        f.style=0; f.y0+=100;
+        int[] moved=Board.locateNear(f,854,1280,b);
+        check(Board.sameTiles(b,moved) && !Board.same(b,moved));
+        input=original;
+        Turn t=new Turn(Turn.CONTINUOUS);
+        check(t.observe(a,0)==null);
+        check(t.observe(a,520)!=null);
+        t.completed(a,720);
+        int[] falling=b.clone(); falling[0]=falling[1]=falling[2]=3;
+        for(int i=0;i<100;i++){
+            check(t.observe(i%2==0?null:falling,1000+i*2500)==null);
+            check(t.delay>0 && t.delay<=2500 && t.done==1);
+        }
+        check(t.observe(b,252000)==null);
+        t.invalidate(); // 切换窗口时，不能沿用旧帧。
+        check(t.observe(b,253000)==null);
+        check(t.observe(b,253520)[0]==15);
+        t.completed(b,254000);
+        check(t.observe(b,255000)==null && t.observe(b,255520)==null);
+        check(t.observe(b,258000)==null && t.observe(b,258520)[0]==21);
+        t.completed(b,259000);
+        for(int i=0;i<50;i++) check(t.observe(b,265000+i*2500)==null && t.delay>0);
+        int[] dead=a.clone();
+        for(int i=0;i<36;i++) dead[i]=(i/6+i%6)%4+1;
+        check(t.observe(dead,400000)==null && t.observe(dead,400520)==null && t.delay>0);
+        check(t.observe(b,401000)==null && t.observe(a,401520)==null && t.observe(a,402040)!=null);
+        t.completed(a,402500);
+        check(t.done==4);
+        for(int limit:new int[]{0,1}) {
+            Turn once=new Turn(limit);
+            for(int i=0;i<7;i++) check(once.observe(null,i*500)==null);
+            check(once.delay==0);
+        }
+        for(int limit:new int[]{Turn.CONTINUOUS,Board.autoLimit()}) {
+            Turn run=new Turn(limit);
+            for(int i=0;i<5000;i++){
+                int[] board=i%2==0?a:b;
+                check(!run.finished() && run.observe(board,2000*i)==null);
+                check(run.observe(board,2000*i+520)!=null);
+                run.completed(board,2000*i+720);
+            }
+            check(run.finished()==(limit>0));
+            if(limit<0){
+                check(run.observe(a,10000000)==null && run.observe(a,10000520)!=null);
+                run.completed(a,10000720);
+                check(run.done==5001 && !run.finished());
+            }
+        }
+        System.out.println("Recovery and run limits OK");
+    }
     public static void main(String[] args) {
+        recovery();
         check(Board.autoLimit()==5000);
         int[] move=Board.best(input);
         check(Arrays.equals(move,new int[]{19,20,6,6}));

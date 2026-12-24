@@ -5,7 +5,7 @@ final class Board {
     interface Pixels { int get(int x, int y); }
     // 位置用千分之一像素记作整数，避免小数累积与跨平台取整差异。
     static int round(double x) { return (int)Math.floor(x + .5); }
-    // 两个版本共用的单次自动滑动上限。
+    // 长按自动时使用的步数上限。
     static int autoLimit() { return 5000; }
     static boolean blue(int rgb) {
         int r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
@@ -116,6 +116,24 @@ final class Board {
             }
         }
         return null;
+    }
+    // 只复用上一帧的坐标。每次仍要重新验证蓝色间隔和全部 36 格。
+    static int[] locateNear(Pixels img, int w, int h, int[] hint) {
+        if (hint != null) {
+            int[] xs = new int[]{hint[36],hint[38]};
+            int[] ys = new int[]{hint[37],hint[39]};
+            int[] fresh = read(img,w,h,xs,ys);
+            if (fresh != null) return fresh;
+        }
+        return locate(img,w,h);
+    }
+    static int retryDelay(int misses) {
+        return misses < 5 ? 520 : (misses < 10 ? 1100 : 2500);
+    }
+    static boolean sameTiles(int[] a, int[] b) {
+        if (a == null || b == null) return false;
+        for (int i = 0; i < 36; i++) if (a[i] != b[i]) return false;
+        return true;
     }
     static boolean same(int[] a, int[] b) {
         if (a == null || b == null) return false;

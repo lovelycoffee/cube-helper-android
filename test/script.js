@@ -54,13 +54,18 @@ function fake(x,y){
 }
 const frame=Int32Array.from({length:w*h},(_,i)=>fake(i%w,Math.floor(i/w)));
 function test(choice,mode){
-    let swipes=[], messages=[],frames=0;
+    let swipes=[], messages=[],frames=0,now=0,ticks=0;
+    function paused(){return mode==='pause' && ticks>=2 && ticks<14;}
     const mock={
         dialogs:{select:()=>choice},auto:{waitFor(){}},requestScreenCapture:()=>true,
-        toastLog:s=>messages.push(s),log(){}, sleep(){},
+        toastLog:s=>messages.push(s),log(){}, sleep(ms){
+            now+=ms;ticks++;
+            if(choice===2 && (mode==='continuous' ? swipes.length===5001 || ticks>11000 : ticks>60))
+                throw Error('mock stop');
+        },
         device:{isScreenOn:()=>true},
-        currentPackage:()=>mode==='switch'&&frames>=2?'another':'game',
-        android:{util:{DisplayMetrics:class {}},content:{Context:{WINDOW_SERVICE:0}}},
+        currentPackage:()=>paused() || (mode==='switch'&&frames>=2)?'another':'game',
+        android:{os:{SystemClock:{elapsedRealtime:()=>now}},util:{DisplayMetrics:class {}},content:{Context:{WINDOW_SERVICE:0}}},
         java:{lang:{reflect:{Array:{newInstance:(t,n)=>new Int32Array(n)}},Integer:{TYPE:0}}},
         context:{getSystemService:()=>({getDefaultDisplay:()=>({getRealMetrics:dm=>{
             dm.widthPixels=w;dm.heightPixels=h;
@@ -68,12 +73,22 @@ function test(choice,mode){
         captureScreen:()=>{frames++;return {getWidth:()=>w,getHeight:()=>h,getBitmap:()=>({
             getPixels:p=>{if(mode!=='blank')p.set(frame);}
         })};},
-        swipe:(...args)=>{swipes.push(args);return true;}
+        swipe:(...args)=>{
+            if(paused()) throw Error("gesture in another app");
+            swipes.push(args);return true;
+        }
     };
     // 长循环交替提供两种稳定棋盘，跳过实际截图，保留选步和停止逻辑。
-    const program=mode==='limit' ? source.replace('var b=snapshot();','var b=fixture();') : source;
-    mock.fixture=()=>pieces.map(p=>swipes.length%2 ? 5-p : p).concat([237000,190000,76000,76000]);
+    const program=['limit','continuous','pause','recovery','unchanged','blank'].includes(mode) ? source.replace('var b=snapshot();','var b=fixture();') : source;
+    mock.fixture=()=>{
+        frames++;
+        if(paused()) throw Error("capture in another app");
+        if(mode==='blank'||(mode==='recovery' && frames>2 && frames<20)) return null;
+        const flipped=mode==='unchanged'?false:mode==='recovery'?frames>=20:swipes.length%2;
+        return pieces.map(p=>flipped?5-p:p).concat([237000,190000,76000,76000]);
+    };
     vm.runInNewContext(program,mock,{timeout:20000});
+    if(choice===2) assert.match(messages.at(-1),/mock stop/);
     console.log(choice,mode,messages.at(-1),swipes.length);
     return {swipes,msg:messages.at(-1)};
 }
@@ -82,10 +97,15 @@ const one=test(1,'single');
 assert.equal(one.swipes.length,1);
 [313,418,389,418].forEach((v,i)=>assert.ok(Math.abs(one.swipes[0][i]-v)<3));
 const repeat=test(2,'unchanged');
-assert.match(repeat.msg,/未变化/);assert.equal(repeat.swipes.length,1);
+assert.match(repeat.msg,/mock stop/);assert.equal(repeat.swipes.length,2);
+assert.deepEqual(repeat.swipes[1].slice(0,4),[389,418,313,418]);
 assert.equal(test(2,'switch').swipes.length,0);
 assert.equal(test(2,'blank').swipes.length,0);
-const full=test(2,'limit');
+assert.equal(test(0,'blank').swipes.length,0);
+assert.ok(test(2,'pause').swipes.length>0);
+assert.equal(test(2,'recovery').swipes.length,3);
+assert.equal(test(2,'continuous').swipes.length,5001);
+const full=test(3,'limit');
 assert.equal(full.swipes.length,5000);
 assert.match(full.msg,/已滑动 5000 次/);
 console.log('Script tests passed');

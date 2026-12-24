@@ -86,7 +86,8 @@ public class Home extends Activity {
         add(box,label(this,"使用方法",19,NAVY,true),26);
         add(box,label(this,"1   在无障碍设置的已安装服务中开启「方格助手」，再返回这里显示控制条。",15,NAVY,false),12);
         add(box,label(this,"2   切到游戏，保持完整棋盘可见。先按「提示」核对方向，行列从左上角的第 1 格算起。",15,NAVY,false),12);
-        add(box,label(this,"3   「单步」滑动一次。「自动」最多滑动 "+Board.autoLimit()+" 次，按「停止」即可中止。长按控制条文字可切换到屏幕顶部。",15,NAVY,false),12);
+        add(box,label(this,"3   「单步」滑动一次。点「自动」持续运行，识别中断会等待并恢复。点「停止」结束。长按「自动」可选最多 "+Board.autoLimit()+" 次。",15,NAVY,false),12);
+        add(box,label(this,"4   切到其他应用或锁屏会暂停，返回原游戏后重新识别。长按控制条文字可换到屏幕另一侧。",15,NAVY,false),12);
         add(box,label(this,"仅在活动规则允许时使用。结束后关闭控制条，并在系统设置中停用服务。",14,MUTED,false),22);
         setContentView(scroll);
     }

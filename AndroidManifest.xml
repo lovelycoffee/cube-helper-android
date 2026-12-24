@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.local.cube" android:versionCode="2" android:versionName="1.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.local.cube" android:versionCode="3" android:versionName="1.2">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
     <application android:label="方格助手" android:allowBackup="false" android:icon="@drawable/icon" android:theme="@style/MainTheme" android:supportsRtl="true">
         <activity android:name=".Home" android:exported="true">

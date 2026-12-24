@@ -23,3 +23,6 @@ __pycache__/
 
 # Signed build distributed with v1.1
 !/downloads/v1.1/Cube.apk
+
+# Signed build distributed with v1.2
+!/downloads/v1.2/Cube.apk
